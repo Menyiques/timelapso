@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TimeLapso — Visor con zoom (prototipo)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vis-timeline@7.7.3/styles/vis-timeline-graph2d.min.css">
+<style>
+  :root{
+    --bg:#0e1116; --panel:#1b222c; --line:#2a333f; --ink:#eef2f7;
+    --muted:#9aa7b6; --faint:#6b7889; --accent:#f5b544; --accent-ink:#1a1206;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --serif:Georgia,"Times New Roman",serif;
+    --c-epoca:#6ea8fe; --c-conf:#ff7e5f; --c-hito:#53d08a; --c-pers:#f5b544;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg); color:var(--ink); font-family:var(--sans); display:flex; flex-direction:column; height:100vh}
+  header{padding:12px 18px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:14px; flex-wrap:wrap}
+  .brand{font-weight:800; letter-spacing:.5px; font-size:18px; white-space:nowrap}
+  .brand .dot{color:var(--accent)}
+  .tag{color:var(--faint); font-size:13px}
+  .tools{margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .tools button{
+    background:#232c38; color:var(--ink); border:1px solid var(--line); border-radius:9px;
+    padding:7px 12px; font-size:13px; font-weight:600; cursor:pointer; font-family:var(--sans);
+  }
+  .tools button:hover{border-color:var(--accent); color:var(--accent)}
+  .tools .zoomlbl{font-size:12px; color:var(--muted); min-width:120px; text-align:right}
+  #viz{flex:1; min-height:0}
+
+  /* vis-timeline dark theme */
+  .vis-timeline{border:none; font-family:var(--sans)}
+  .vis-panel .vis-shadow{display:none}
+  .vis-time-axis .vis-text{color:var(--muted); font-size:12px}
+  .vis-time-axis .vis-text.vis-major{color:var(--ink); font-weight:700}
+  .vis-time-axis .vis-grid.vis-minor{border-color:#1d2530}
+  .vis-time-axis .vis-grid.vis-major{border-color:#2a333f}
+  .vis-labelset .vis-label{color:var(--muted); border-color:var(--line); font-size:13px; font-weight:600}
+  .vis-foreground .vis-group{border-color:#1a212b}
+  .vis-panel.vis-left,.vis-panel.vis-top,.vis-panel.vis-bottom{border-color:var(--line)}
+  .vis-current-time{background:var(--accent)}
+
+  .vis-item{border-radius:7px; border-width:1px; color:#fff; font-size:12.5px}
+  .vis-item.vis-selected{box-shadow:0 0 0 2px var(--accent)}
+  .vis-item.ep{background:rgba(110,168,254,.22); border-color:var(--c-epoca); color:#dbe8ff}
+  .vis-item.co{background:rgba(255,126,95,.22); border-color:var(--c-conf); color:#ffe3da}
+  .vis-item.hi{background:rgba(83,208,138,.22); border-color:var(--c-hito); color:#d7f6e5}
+  .vis-item.pe{background:rgba(245,181,68,.22); border-color:var(--c-pers); color:#ffeccb}
+  .vis-item.vis-point .vis-dot{border-color:var(--c-hito)}
+  .vis-item .fch{opacity:.7; font-variant-numeric:tabular-nums; font-weight:400; margin-left:2px}
+
+  /* panel de artículo de Wikipedia */
+  #panel{display:none; border-top:1px solid var(--line); background:var(--panel); max-height:42%; overflow:auto}
+  #panel.on{display:block}
+  .pbar{display:flex; align-items:center; gap:10px; padding:10px 18px; position:sticky; top:0; background:var(--panel); border-bottom:1px solid var(--line)}
+  .pbar .ptitle{font-family:var(--serif); font-size:18px; font-weight:700; margin:0; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .pbar .pclose{background:#232c38; border:1px solid var(--line); color:var(--muted); border-radius:8px; width:30px; height:30px; cursor:pointer; font-size:16px; line-height:1}
+  .pbar .pclose:hover{color:var(--accent); border-color:var(--accent)}
+  .pbody{padding:16px 18px; display:flex; gap:16px; align-items:flex-start}
+  .pbody img{width:140px; height:auto; border-radius:10px; border:1px solid var(--line); flex:none}
+  .pbody .ptext{color:#d7dee7; font-size:15px; line-height:1.6; margin:0}
+  .pbody .pmeta{color:var(--faint); font-size:13px; margin:0 0 10px}
+  .pbody a.plink{display:inline-block; margin-top:12px; color:var(--accent-ink); background:var(--accent); font-weight:700; text-decoration:none; padding:8px 14px; border-radius:9px; font-size:14px}
+  .pbody a.plink:hover{filter:brightness(1.05)}
+  .ploading,.perror{padding:20px 18px; color:var(--muted)}
+  @media(max-width:560px){ .pbody{flex-direction:column} .pbody img{width:100%; max-width:220px} #panel{max-height:55%} }
+
+  footer{padding:8px 18px; border-top:1px solid var(--line); color:var(--faint); font-size:12px; display:flex; gap:16px; flex-wrap:wrap; align-items:center}
+  .leg{display:inline-flex; align-items:center; gap:6px}
+  .dotk{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .hint{margin-left:auto; color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Time<span class="dot">·</span>Lapso</span>
+  <span class="tag">Visor con zoom · prototipo</span>
+  <div class="tools">
+    <span class="zoomlbl" id="zoomlbl"></span>
+    <button id="zin">+ Zoom</button>
+    <button id="zout">− Zoom</button>
+    <button id="fit">Ver todo</button>
+    <button id="hoy">Hoy</button>
+  </div>
+</header>
+
+<div id="viz"></div>
+
+<section id="panel" aria-live="polite"></section>
+
+<footer>
+  <span class="leg"><span class="dotk" style="background:var(--c-epoca)"></span>Épocas</span>
+  <span class="leg"><span class="dotk" style="background:var(--c-conf)"></span>Conflictos</span>
+  <span class="leg"><span class="dotk" style="background:var(--c-hito)"></span>Hitos</span>
+  <span class="leg"><span class="dotk" style="background:var(--c-pers)"></span>Tú</span>
+  <span class="hint">Arrastra para moverte · rueda del ratón para zoom · los lapsos aparecen por capas según el nivel de zoom</span>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/vis-timeline@7.7.3/standalone/umd/vis-timeline-graph2d.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  // precisión → duración nominal (ms) para puntos sin fin
+  var DAY=86400000, YEAR=365.25*DAY;
+  var NOMINAL={segundo:1000, minuto:60000, hora:3600000, dia:DAY, mes:30*DAY, "año":YEAR, decada:10*YEAR, siglo:100*YEAR};
+  var NOW=new Date();
+
+  // --- dataset de ejemplo: lapsos de distinta precisión, con anidamiento y uno abierto ---
+  var raw=[
+    // Épocas (siglos/décadas)
+    {id:"roma", g:"ep", cls:"ep", content:"Imperio Romano", start:"-000027-01-01", end:"0476-09-04", precision:"siglo"},
+    {id:"media", g:"ep", cls:"ep", content:"Edad Media", start:"0476-01-01", end:"1492-01-01", precision:"siglo"},
+    {id:"andalus", g:"ep", cls:"ep", content:"Al-Ándalus", start:"0711-01-01", end:"1492-01-02", precision:"siglo"},
+    {id:"renac", g:"ep", cls:"ep", content:"Renacimiento", start:"1400-01-01", end:"1600-01-01", precision:"siglo"},
+    {id:"indus", g:"ep", cls:"ep", content:"Revolución Industrial", start:"1760-01-01", end:"1840-01-01", precision:"decada"},
+    {id:"transicion", g:"ep", cls:"ep", content:"Transición española", start:"1975-11-20", end:"1982-10-28", precision:"año"},
+    // Conflictos (con anidamiento guerra → batalla)
+    {id:"wwi", g:"co", cls:"co", content:"Primera Guerra Mundial", start:"1914-07-28", end:"1918-11-11", precision:"año"},
+    {id:"wwii", g:"co", cls:"co", content:"Segunda Guerra Mundial", start:"1939-09-01", end:"1945-09-02", precision:"año"},
+    {id:"normandia", g:"co", cls:"co", content:"Desembarco de Normandía", start:"1944-06-06", precision:"dia",
+      title:"6 de junio de 1944 — una batalla (lapso de día) dentro de la 2ª Guerra Mundial (lapso de años)"},
+    // Hitos (días/puntos)
+    {id:"luna", g:"hi", cls:"hi", type:"point", content:"Llegada a la Luna", start:"1969-07-20T20:17:00Z", precision:"dia",
+      title:"20 de julio de 1969, 20:17 UTC"},
+    {id:"www", g:"hi", cls:"hi", content:"Nace la World Wide Web", start:"1989-03-12", end:"1991-08-06", precision:"año"},
+    {id:"muro", g:"hi", cls:"hi", type:"point", content:"Caída del Muro de Berlín", start:"1989-11-09", precision:"dia"},
+    {id:"covid", g:"hi", cls:"hi", content:"Pandemia de COVID-19", start:"2020-03-11", end:"2023-05-05", precision:"mes"},
+    // Personal (uno abierto, sin fin)
+    {id:"palma", g:"pe", cls:"pe", content:"Vivo en Palma", start:"2015-09-01", end:null, precision:"año",
+      title:"Lapso abierto: empieza en 2015 y sigue en curso (fin = ahora)"}
+  ];
+
+  // artículo de Wikipedia (es) asociado a cada lapso
+  var WIKI={
+    roma:"Imperio_romano", media:"Edad_Media", andalus:"Al-Ándalus", renac:"Renacimiento",
+    indus:"Revolución_Industrial", transicion:"Transición_española",
+    wwi:"Primera_Guerra_Mundial", wwii:"Segunda_Guerra_Mundial", normandia:"Desembarco_de_Normandía",
+    luna:"Apolo_11", www:"World_Wide_Web", muro:"Muro_de_Berlín", covid:"Pandemia_de_COVID-19",
+    palma:"Palma_de_Mallorca"
+  };
+
+  var groups=new vis.DataSet([
+    {id:"ep", content:"Épocas"},
+    {id:"co", content:"Conflictos"},
+    {id:"hi", content:"Hitos"},
+    {id:"pe", content:"Tú"}
+  ]);
+
+  function durMs(it){
+    var s=new Date(it.start).getTime();
+    var e = it.end ? new Date(it.end).getTime() : (it.type==="point"||!it.end ? s + (NOMINAL[it.precision]||DAY) : NOW.getTime());
+    if(it.end===null) e=NOW.getTime(); // lapso abierto → hasta ahora
+    return Math.max(e-s, NOMINAL[it.precision]||DAY);
+  }
+
+  // formato de año (con a.C.) y de fecha completa
+  function yr(d){ var y=new Date(d).getUTCFullYear(); return y<0 ? (-y)+" a.C." : String(y); }
+  function fechaDia(d){ var x=new Date(d); return x.getUTCDate()+"/"+(x.getUTCMonth()+1)+"/"+x.getUTCFullYear(); }
+
+  // DataSet completo (lo que vis dibuja). end=null lo representamos hasta "ahora" para que se vea la barra abierta.
+  var items=new vis.DataSet(raw.map(function(it){
+    var fechaTxt;
+    if(it.type==="point"){ fechaTxt=fechaDia(it.start); }
+    else if(it.end===null){ fechaTxt=yr(it.start)+"–hoy"; }
+    else { var a=yr(it.start), b=yr(it.end); fechaTxt=(a===b)?a:(a+"–"+b); }
+    var label=it.content+'  <span class="fch">'+fechaTxt+'</span>';
+    var o={id:it.id, group:it.g, className:it.cls, content:label, start:it.start, title:(it.title||it.content)+" ("+fechaTxt+")"};
+    if(it.type==="point"){ o.type="point"; }
+    else { o.end = (it.end===null) ? NOW : it.end; if(it.end===null){ o.className+=" abierto"; } }
+    o._dur=durMs(it);
+    return o;
+  }));
+
+  // DataView que filtra por capa de zoom: solo muestra lapsos cuya duración sea relevante para la ventana visible
+  var state={minDur:0};
+  var view=new vis.DataView(items,{filter:function(it){ return it._dur>=state.minDur; }});
+
+  // etiquetas del eje en español, adaptadas a la escala (año → mes → día → hora)
+  var MES3=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  function jsd(d){ return (d && d.toDate) ? d.toDate() : new Date(d); }
+  function dospad(n){ return (n<10?"0":"")+n; }
+  function anio(d){ var y=d.getFullYear(); return y<0 ? (-y)+" a.C." : String(y); }
+  function minorLbl(date, scale){
+    var d=jsd(date);
+    switch(scale){
+      case "year": return anio(d);
+      case "month": return MES3[d.getMonth()];
+      case "day": case "weekday": return String(d.getDate());
+      case "hour": return dospad(d.getHours())+"h";
+      case "minute": return dospad(d.getHours())+":"+dospad(d.getMinutes());
+      default: return dospad(d.getSeconds())+"s";
+    }
+  }
+  function majorLbl(date, scale){
+    var d=jsd(date);
+    switch(scale){
+      case "year": return "";
+      case "month": return anio(d);
+      case "day": case "weekday": return MES3[d.getMonth()]+" "+anio(d);
+      case "hour": return d.getDate()+" "+MES3[d.getMonth()]+" "+anio(d);
+      default: return d.getDate()+" "+MES3[d.getMonth()]+" "+anio(d);
+    }
+  }
+
+  var container=document.getElementById("viz");
+  var options={
+    stack:true, orientation:"top", zoomMin:1000*60, zoomMax:1000*60*60*24*365*4000,
+    min:new Date("-000500-01-01"), max:new Date(NOW.getTime()+50*YEAR),
+    start:new Date("1700-01-01"), end:new Date(NOW.getTime()+5*YEAR),
+    margin:{item:8, axis:10}, tooltip:{followMouse:true},
+    showMajorLabels:true, showMinorLabels:true,
+    format:{ minorLabels:minorLbl, majorLabels:majorLbl }
+  };
+  var timeline=new vis.Timeline(container, view, groups, options);
+
+  function fmtSpan(ms){
+    var y=ms/YEAR;
+    if(y>=2000) return "escala de milenios";
+    if(y>=400) return "escala de siglos";
+    if(y>=40) return "escala de décadas";
+    if(y>=3) return "escala de años";
+    if(ms/ (30*DAY) >=2) return "escala de meses";
+    if(ms/DAY>=2) return "escala de días";
+    return "escala de horas";
+  }
+
+  function recompute(){
+    var win=timeline.getWindow();
+    var span=win.end.getTime()-win.start.getTime();
+    // umbral: solo se ven lapsos que ocupen al menos ~1/350 de la ventana visible (capas por precisión)
+    state.minDur=span/350;
+    view.refresh();
+    document.getElementById("zoomlbl").textContent=fmtSpan(span);
+  }
+
+  timeline.on("rangechanged", recompute);
+
+  // --- panel de Wikipedia al pulsar un lapso ---
+  var panel=document.getElementById("panel");
+  function esc(s){ return (s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
+  function closePanel(){ panel.classList.remove("on"); panel.innerHTML=""; }
+
+  function showArticle(id){
+    var title=WIKI[id];
+    if(!title){ closePanel(); return; }
+    panel.classList.add("on");
+    panel.innerHTML='<div class="ploading">Cargando artículo de Wikipedia…</div>';
+    var url="https://es.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(title)+"?redirect=true";
+    fetch(url,{headers:{"Api-User-Agent":"TimeLapso/0.1 (prototipo)"}})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(d){
+        var img=(d.thumbnail&&d.thumbnail.source)?'<img src="'+esc(d.thumbnail.source)+'" alt="">':'';
+        var link=(d.content_urls&&d.content_urls.desktop&&d.content_urls.desktop.page)||("https://es.wikipedia.org/wiki/"+encodeURIComponent(title));
+        var desc=d.description?'<p class="pmeta">'+esc(d.description)+'</p>':'';
+        panel.innerHTML=
+          '<div class="pbar"><h3 class="ptitle">'+esc(d.title)+'</h3>'+
+            '<button class="pclose" title="Cerrar" aria-label="Cerrar">×</button></div>'+
+          '<div class="pbody">'+img+
+            '<div>'+desc+'<p class="ptext">'+esc(d.extract||"")+'</p>'+
+            '<a class="plink" href="'+esc(link)+'" target="_blank" rel="noopener">Leer en Wikipedia →</a></div>'+
+          '</div>';
+        panel.querySelector(".pclose").onclick=function(){ closePanel(); timeline.setSelection([]); };
+      })
+      .catch(function(){
+        panel.innerHTML='<div class="pbar"><h3 class="ptitle">'+esc(title.replace(/_/g," "))+'</h3>'+
+          '<button class="pclose" aria-label="Cerrar">×</button></div>'+
+          '<div class="perror">No se pudo cargar el artículo ahora mismo. '+
+          '<a class="plink" href="https://es.wikipedia.org/wiki/'+encodeURIComponent(title)+'" target="_blank" rel="noopener" style="margin-top:10px">Abrir en Wikipedia →</a></div>';
+        panel.querySelector(".pclose").onclick=function(){ closePanel(); timeline.setSelection([]); };
+      });
+  }
+
+  timeline.on("select", function(props){
+    if(props.items && props.items.length){ showArticle(props.items[0]); }
+    else { closePanel(); }
+  });
+
+  // controles
+  function zoom(factor){ var w=timeline.getWindow(); var c=(w.start.getTime()+w.end.getTime())/2; var half=(w.end.getTime()-w.start.getTime())*factor/2; timeline.setWindow(new Date(c-half), new Date(c+half)); }
+  document.getElementById("zin").onclick=function(){ zoom(0.5); };
+  document.getElementById("zout").onclick=function(){ zoom(2); };
+  document.getElementById("fit").onclick=function(){ timeline.fit(); };
+  document.getElementById("hoy").onclick=function(){ timeline.moveTo(NOW); };
+
+  // primer cálculo de capas tras el render inicial
+  timeline.on("changed", function once(){ timeline.off("changed", once); recompute(); });
+  recompute();
+})();
+</script>
+</body>
+</html>
