@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TimeLapso — ¿Qué pasó en el mundo cuando llegaste tú?</title>
+<meta name="description" content="Pon tu fecha y hora de nacimiento y descubre qué pasó en el mundo en ese instante. Tu momento en la línea del tiempo de la historia.">
+<style>
+  :root{
+    --bg:#0e1116; --bg2:#151a22; --panel:#1b222c; --line:#2a333f;
+    --ink:#eef2f7; --muted:#9aa7b6; --faint:#6b7889;
+    --accent:#f5b544; --accent2:#ff7e5f; --accent-ink:#1a1206;
+    --ok:#53d08a;
+    --radius:16px; --maxw:860px;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --serif:Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 50% -10%,#1c2430 0%,var(--bg) 60%) no-repeat,var(--bg);
+    color:var(--ink); font-family:var(--sans); line-height:1.55;
+    -webkit-font-smoothing:antialiased; min-height:100vh;
+  }
+  .wrap{max-width:var(--maxw); margin:0 auto; padding:0 20px}
+  header.top{padding:28px 0 8px; text-align:center}
+  .brand{font-weight:800; letter-spacing:.5px; font-size:22px}
+  .brand .dot{color:var(--accent)}
+  .hero{padding:46px 0 10px; text-align:center}
+  .hero h1{
+    font-family:var(--serif); font-weight:700; font-size:clamp(30px,6vw,52px);
+    line-height:1.08; margin:0 0 14px; letter-spacing:-.5px;
+  }
+  .hero p.sub{color:var(--muted); font-size:clamp(16px,2.4vw,19px); margin:0 auto 30px; max-width:560px}
+  .card{
+    background:linear-gradient(180deg,var(--panel),var(--bg2));
+    border:1px solid var(--line); border-radius:var(--radius);
+    padding:22px; box-shadow:0 20px 50px -30px rgba(0,0,0,.8);
+  }
+  form.ask{display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; justify-content:center}
+  .field{display:flex; flex-direction:column; text-align:left; gap:6px}
+  .field label{font-size:13px; color:var(--muted); font-weight:600; letter-spacing:.3px}
+  .field input{
+    background:#0c1017; border:1px solid var(--line); color:var(--ink);
+    border-radius:11px; padding:12px 13px; font-size:16px; font-family:var(--sans);
+    min-width:150px;
+  }
+  .field input:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(245,181,68,.15)}
+  .field .hint{font-size:11px; color:var(--faint)}
+  button{font-family:var(--sans); cursor:pointer; border:none}
+  .btn-go{
+    background:linear-gradient(180deg,var(--accent),#e2a02e); color:var(--accent-ink);
+    font-weight:800; font-size:16px; padding:13px 22px; border-radius:11px;
+    box-shadow:0 10px 24px -10px rgba(245,181,68,.6); transition:transform .08s ease;
+  }
+  .btn-go:hover{transform:translateY(-1px)}
+  .btn-go:active{transform:translateY(0)}
+  .err{color:var(--accent2); font-size:14px; margin-top:12px; min-height:18px; text-align:center}
+
+  /* resultados */
+  #results{margin:26px 0 10px; display:none}
+  .summary{text-align:center; margin-bottom:26px}
+  .summary .big{font-family:var(--serif); font-size:clamp(22px,4vw,30px); margin:0 0 6px}
+  .summary .big b{color:var(--accent)}
+  .summary .meta{color:var(--muted); font-size:15px}
+
+  .second{
+    text-align:center; margin:0 0 30px; padding:22px;
+    background:linear-gradient(135deg,rgba(245,181,68,.12),rgba(255,126,95,.1));
+    border:1px solid rgba(245,181,68,.3); border-radius:var(--radius);
+  }
+  .second .lbl{font-size:13px; text-transform:uppercase; letter-spacing:1.5px; color:var(--accent); font-weight:700}
+  .second .val{font-family:var(--serif); font-size:clamp(20px,4.6vw,30px); margin:8px 0; word-break:break-word}
+  .second .note{color:var(--muted); font-size:13px}
+
+  h2.sec{font-family:var(--serif); font-size:24px; margin:34px 0 4px; display:flex; align-items:center; gap:10px}
+  h2.sec .pin{color:var(--accent)}
+  .sec-sub{color:var(--faint); font-size:14px; margin:0 0 18px}
+
+  .timeline{position:relative; margin:0; padding:0 0 0 26px; list-style:none}
+  .timeline:before{content:""; position:absolute; left:7px; top:6px; bottom:6px; width:2px; background:var(--line)}
+  .timeline li{position:relative; margin:0 0 18px; padding:0 0 0 6px}
+  .timeline li:before{
+    content:""; position:absolute; left:-25px; top:6px; width:12px; height:12px; border-radius:50%;
+    background:var(--bg); border:2px solid var(--faint);
+  }
+  .timeline li.here:before{background:var(--accent); border-color:var(--accent); box-shadow:0 0 0 5px rgba(245,181,68,.18)}
+  .timeline .yr{font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums; margin-right:8px}
+  .timeline li.here .yr:after{content:" · tu año"; font-size:11px; color:var(--accent-ink); background:var(--accent); padding:2px 6px; border-radius:20px; font-weight:800; margin-left:6px}
+  .timeline .tx{color:var(--ink)}
+  .people{display:flex; flex-wrap:wrap; gap:10px; padding:0; margin:0; list-style:none}
+  .people li{background:var(--bg2); border:1px solid var(--line); border-radius:30px; padding:8px 14px; font-size:14px}
+  .people .yr{color:var(--faint); font-variant-numeric:tabular-nums}
+
+  .loading{text-align:center; color:var(--muted); padding:30px 0}
+  .spinner{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:spin .8s linear infinite;vertical-align:middle;margin-right:8px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* CTA */
+  .cta{margin:40px 0 10px}
+  .cta h2{font-family:var(--serif); text-align:center; font-size:24px; margin:0 0 6px}
+  .cta p.lead{text-align:center; color:var(--muted); margin:0 auto 22px; max-width:520px}
+  .cta-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px}
+  .cta-card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px; text-align:center}
+  .cta-card .ico{font-size:30px; margin-bottom:8px}
+  .cta-card h3{margin:0 0 6px; font-size:17px}
+  .cta-card p{margin:0 0 16px; color:var(--muted); font-size:14px; min-height:40px}
+  .btn-cta{width:100%; background:#232c38; color:var(--ink); border:1px solid var(--line); font-weight:700; padding:11px; border-radius:11px; font-size:15px; transition:.12s}
+  .btn-cta:hover{border-color:var(--accent); color:var(--accent)}
+  .btn-cta.done{background:rgba(83,208,138,.14); border-color:var(--ok); color:var(--ok)}
+
+  footer{color:var(--faint); font-size:13px; text-align:center; padding:40px 0 50px; line-height:1.7}
+  footer a{color:var(--muted)}
+  .toast{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px);
+    background:var(--ink); color:#0c0f14; font-weight:700; padding:12px 20px; border-radius:30px;
+    opacity:0; pointer-events:none; transition:.25s; box-shadow:0 12px 30px -8px rgba(0,0,0,.6); z-index:50; font-size:14px;
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  @media(max-width:520px){ form.ask{flex-direction:column; align-items:stretch} .field input{width:100%} .btn-go{width:100%} }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><div class="brand">Time<span class="dot">·</span>Lapso</div></div></header>
+
+<section class="hero">
+  <div class="wrap">
+    <h1>¿Qué pasó en el mundo<br>cuando llegaste tú?</h1>
+    <p class="sub">Pon tu fecha y hora de nacimiento y viaja a ese instante de la historia. Tu momento, en la línea del tiempo del mundo.</p>
+    <div class="card">
+      <form class="ask" id="ask">
+        <div class="field">
+          <label for="fecha">Fecha de nacimiento</label>
+          <input type="date" id="fecha" required min="1800-01-01">
+        </div>
+        <div class="field">
+          <label for="hora">Hora <span style="font-weight:400">(opcional)</span></label>
+          <input type="time" id="hora" step="1">
+          <span class="hint">Si la sabes, reservarás tu segundo exacto</span>
+        </div>
+        <button class="btn-go" type="submit">Ver mi momento →</button>
+      </form>
+      <div class="err" id="err"></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="results"></section>
+
+<section class="wrap cta">
+  <h2>¿Te ha gustado tu momento?</h2>
+  <p class="lead">TimeLapso está empezando. Dinos qué te gustaría y nos ayudas a decidir qué construir primero.</p>
+  <div class="cta-grid">
+    <div class="cta-card">
+      <div class="ico">🔗</div>
+      <h3>Compártelo</h3>
+      <p>Enséñale a alguien qué pasó el día que nació.</p>
+      <button class="btn-cta" id="btn-share">Compartir</button>
+    </div>
+    <div class="cta-card">
+      <div class="ico">🖼️</div>
+      <h3>Lo quiero en un póster</h3>
+      <p>Tu momento, listo para imprimir y enmarcar.</p>
+      <button class="btn-cta" data-interest="poster">Me interesa</button>
+    </div>
+    <div class="cta-card">
+      <div class="ico">⏱️</div>
+      <h3>Reserva tu segundo</h3>
+      <p>Hazte dueño simbólico de tu segundo exacto en la historia.</p>
+      <button class="btn-cta" data-interest="segundo">Reservar mi segundo</button>
+    </div>
+  </div>
+</section>
+
+<footer class="wrap">
+  <p>TimeLapso · prototipo de concepto. Los datos históricos provienen de <a href="https://es.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a> (Wikimedia, CC BY-SA).</p>
+  <p>Aún no se cobra nada: los botones solo nos dicen qué os interesa.</p>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  var MESES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  var DIAS=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+  var $=function(s){return document.querySelector(s)};
+
+  function pad(n){return (n<10?"0":"")+n}
+  function toast(msg){var t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._t); t._t=setTimeout(function(){t.classList.remove("show")},2600);}
+
+  // --- almacenamiento ligero de interés (por navegador; solo validación) ---
+  function markInterest(kind){
+    try{ var k="tl_interest_"+kind; localStorage.setItem(k,(parseInt(localStorage.getItem(k)||"0",10)+1)); }catch(e){}
+  }
+
+  $("#ask").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var err=$("#err"); err.textContent="";
+    var fv=$("#fecha").value;
+    if(!fv){ err.textContent="Pon tu fecha de nacimiento."; return; }
+    var parts=fv.split("-"); var Y=+parts[0], M=+parts[1], D=+parts[2];
+    var hv=$("#hora").value; // "HH:MM" o "HH:MM:SS"
+    render(Y,M,D,hv);
+  });
+
+  function render(Y,M,D,hv){
+    var res=$("#results");
+    res.style.display="block";
+    var dateObj=new Date(Y,M-1,D);
+    var diaSemana=DIAS[dateObj.getDay()];
+    var hoy=new Date();
+    var edad=hoy.getFullYear()-Y - ((hoy.getMonth()+1<M||((hoy.getMonth()+1==M)&&hoy.getDate()<D))?1:0);
+    var startOfYear=new Date(Y,0,0);
+    var diaDelAnio=Math.floor((dateObj-startOfYear)/86400000);
+
+    var segundoHtml="";
+    if(hv){
+      var hp=hv.split(":"); var hh=hp[0], mm=hp[1], ss=hp[2]||"00";
+      var stamp=Y+"-"+pad(M)+"-"+pad(D)+" "+hh+":"+mm+":"+ss;
+      segundoHtml=''+
+        '<div class="second">'+
+          '<div class="lbl">Tu segundo en la historia</div>'+
+          '<div class="val">'+stamp+'</div>'+
+          '<div class="note">Un instante único e irrepetible. Podrás reservarlo más abajo.</div>'+
+        '</div>';
+    }
+
+    res.innerHTML=
+      '<div class="summary">'+
+        '<p class="big">Naciste un <b>'+diaSemana+'</b>, hace <b>'+edad+'</b> años.</p>'+
+        '<p class="meta">Fue el '+D+' de '+MESES[M-1]+' de '+Y+' — el día '+diaDelAnio+' del año.</p>'+
+      '</div>'+
+      segundoHtml+
+      '<div id="hist"><div class="loading"><span class="spinner"></span>Buscando qué pasó en el mundo…</div></div>';
+
+    res.scrollIntoView({behavior:"smooth", block:"start"});
+    loadHistory(M,D,Y);
+  }
+
+  function loadHistory(M,D,Y){
+    var url="https://es.wikipedia.org/api/rest_v1/feed/onthisday/all/"+pad(M)+"/"+pad(D);
+    fetch(url,{headers:{"Api-User-Agent":"TimeLapso/0.1 (prototipo; contacto via web)"}})
+      .then(function(r){ if(!r.ok) throw new Error("http "+r.status); return r.json(); })
+      .then(function(data){ showHistory(data,M,D,Y); })
+      .catch(function(e){ showFallback(M,D); });
+  }
+
+  function cleanText(t){ return (t||"").replace(/\s+/g," ").trim(); }
+
+  function showHistory(data,M,D,Y){
+    var host=$("#hist");
+    var events=(data.selected&&data.selected.length?data.selected:data.events)||[];
+    events=events.filter(function(e){return e.text&&e.year;});
+    // orden cronológico
+    events.sort(function(a,b){return a.year-b.year;});
+    // elegir ~14 repartidos pero incluyendo los más cercanos a tu año
+    var near=events.slice().sort(function(a,b){return Math.abs(a.year-Y)-Math.abs(b.year-Y);}).slice(0,14);
+    var chosen=events.filter(function(e){return near.indexOf(e)>=0;});
+
+    var evHtml=chosen.map(function(e){
+      var here=(e.year===Y)?" here":"";
+      return '<li class="'+here.trim()+'"><span class="yr">'+e.year+'</span><span class="tx">'+cleanText(e.text)+'</span></li>';
+    }).join("");
+
+    var births=(data.births||[]).filter(function(b){return b.text&&b.year;});
+    births.sort(function(a,b){return Math.abs(a.year-Y)-Math.abs(b.year-Y);});
+    var bHtml=births.slice(0,8).map(function(b){
+      var name=cleanText(b.text).split(",")[0].split(" (")[0];
+      return '<li><span class="yr">'+b.year+'</span> · '+name+'</li>';
+    }).join("");
+
+    var exactYear=chosen.some(function(e){return e.year===Y;});
+    var matchNote=exactYear?'Lo resaltado en dorado ocurrió el año en que naciste.':'La historia no guardó un titular de tu año exacto… todavía.';
+
+    host.innerHTML=
+      '<h2 class="sec"><span class="pin">◆</span> Un '+D+' de '+MESES[M-1]+' a lo largo de la historia</h2>'+
+      '<p class="sec-sub">'+matchNote+'</p>'+
+      '<ul class="timeline">'+(evHtml||'<li>No hay datos para este día.</li>')+'</ul>'+
+      (bHtml?('<h2 class="sec"><span class="pin">◆</span> Cumplen años contigo</h2>'+
+              '<p class="sec-sub">Gente conocida que también nació un '+D+' de '+MESES[M-1]+'.</p>'+
+              '<ul class="people">'+bHtml+'</ul>'):'');
+  }
+
+  function showFallback(M,D){
+    var host=$("#hist");
+    host.innerHTML=
+      '<h2 class="sec"><span class="pin">◆</span> Un '+D+' de '+MESES[M-1]+' en la historia</h2>'+
+      '<p class="sec-sub">No hemos podido conectar con el archivo histórico en este momento. '+
+      'Cuando la web esté publicada, aquí verás los acontecimientos reales de tu día, '+
+      'tomados de Wikipedia.</p>';
+  }
+
+  // --- CTAs ---
+  $("#btn-share").addEventListener("click", function(){
+    var data={title:"TimeLapso", text:"Descubre qué pasó en el mundo el día que naciste:", url:location.href};
+    if(navigator.share){ navigator.share(data).catch(function(){}); }
+    else {
+      var txt=data.text+" "+data.url;
+      if(navigator.clipboard){ navigator.clipboard.writeText(txt).then(function(){toast("Enlace copiado ✓");}); }
+      else { toast("Copia el enlace de la página para compartir"); }
+    }
+    markInterest("share");
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-interest]"), function(btn){
+    btn.addEventListener("click", function(){
+      var kind=btn.getAttribute("data-interest");
+      markInterest(kind);
+      btn.classList.add("done");
+      btn.textContent="¡Apuntado! ✓";
+      toast(kind==="poster"?"Te avisaremos cuando haya pósteres ✓":"Segundo reservado (demo) ✓");
+    });
+  });
+})();
+</script>
+</body>
+</html>
